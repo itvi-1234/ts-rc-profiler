@@ -1,9 +1,24 @@
 name: Build and release
 
+# Pushing a vX.Y.Z tag on main publishes that version to npm, creates the GitHub
+# release with the system packages, and tells homebrew-tools and packages. To
+# retry a failed release, or to check one without publishing, run this workflow
+# by hand and choose the tag under "Use workflow from".
+#
+# npm accepts this workflow through trusted publishing, so no npm token is
+# stored. Renaming this file breaks that trust.
+
 on:
   pull_request:
   push:
     branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Build and check the release without publishing anything'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -67,66 +82,86 @@ jobs:
         run: scripts/check-packages.sh "$RUNNER_TEMP/packages"
 
   release:
-    if: github.event_name == 'push' && github.repository == 'runtimeconditions/ts-rc-profiler'
+    if: >-
+      github.repository == 'runtimeconditions/ts-rc-profiler' &&
+      (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
     needs: [verify, packages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # npm trusted publishing.
       id-token: write
     outputs:
-      version: ${{ steps.release.outputs.version }}
+      version: ${{ steps.check.outputs.publish == 'true' && steps.check.outputs.version || '' }}
     concurrency:
       group: release
     env:
       GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag
+        id: check
+        run: |
+          if [[ "$GITHUB_REF_TYPE" != tag || ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release from a tag of the form vMAJOR.MINOR.PATCH, such as v0.2.4. Choose it under \"Use workflow from\"."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$TAG is not on main. Tag a commit on main."
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          if [ "$DRY_RUN" = true ]; then echo "publish=false" >> "$GITHUB_OUTPUT"; else echo "publish=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: Publish the package and tag the release
-        id: release
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Install npm with trusted publishing
+        run: npm install --global npm@11.15.0
+      - name: Build the package at the tag's version
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ steps.check.outputs.version }}
         run: |
-          version=$(scripts/next-version.sh)
-          if [ -z "$version" ]; then
-            echo "Nothing to release since the last tag"
-            exit 0
-          fi
+          npm ci
+          npm run build
+          npm pkg set version="$VERSION"
+      - name: Publish to npm
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
           name=$(npm pkg get name | tr -d '"')
-          if ! npm view "$name" name >/dev/null 2>&1; then
-            echo "::notice::$name is not on npm yet; publish the first version by hand"
-            exit 0
+          if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+            echo "$name@$VERSION is already on npm; not publishing it again."
+          elif [ "$DRY_RUN" = true ]; then
+            npm publish --access public --dry-run
+          elif ! npm publish --access public; then
+            echo "::error::npm refused the publish. If it says 404 or not authorized, add a trusted publisher on npmjs.com: package settings, Trusted publishing, GitHub Actions, organization runtimeconditions, repository ts-rc-profiler, workflow release.yml."
+            exit 1
           fi
-          if ! npm view "$name@$version" version >/dev/null 2>&1; then
-            npm ci
-            npm run build
-            npm pkg set version="$version"
-            npm publish
-          fi
-          git tag "v$version"
-          git push origin "v$version"
-          gh release create "v$version" --generate-notes --verify-tag
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        if: steps.release.outputs.version != ''
         with:
           go-version: '1.26.5'
           cache: false
-      - name: Build the system packages and attach them to the release
-        if: steps.release.outputs.version != ''
+      - name: Build the system packages
         env:
-          VERSION: ${{ steps.release.outputs.version }}
           GOBIN: ${{ runner.temp }}/release-tools
         run: |
           go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
           export PATH="$GOBIN:$PATH"
-          python3 scripts/release-package.py --version "v$VERSION" --output "$RUNNER_TEMP/packages"
-          gh release upload "v$VERSION" "$RUNNER_TEMP"/packages/*
+          python3 scripts/release-package.py --version "$TAG" --output "$RUNNER_TEMP/packages"
+      - name: Create the GitHub release and attach the system packages
+        if: steps.check.outputs.publish == 'true'
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --generate-notes
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP"/packages/* --clobber
 
   notify-homebrew:
     needs: release
