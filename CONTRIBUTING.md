@@ -2,31 +2,28 @@
 
 ## Releases
 
-A release is a tag. Push a `vX.Y.Z` tag on a commit on `main`, and the `release`
-job in `.github/workflows/release.yml` publishes that version to npm, creates the
-GitHub release with generated notes, and attaches the system packages:
-
-```
-git tag v0.2.4 <commit on main>
-git push origin v0.2.4
-```
-
-Here `origin` is `runtimeconditions/ts-rc-profiler`. Push one tag at a time:
-GitHub starts no workflow when more than three tags are pushed at once.
+The `version` in `package.json` decides the release. To release, bump it in a
+pull request, with `npm version <major|minor|patch> --no-git-tag-version` so that
+`package-lock.json` matches. When the pull request is merged, the `release` job in
+`.github/workflows/release.yml` sees a version with no GitHub release yet,
+publishes it to npm, tags the commit `vX.Y.Z`, and creates the GitHub release
+with generated notes and the system packages. A merge that does not change the
+version releases nothing, so several pull requests can share one release.
 
 Choose the version by [semantic versioning](https://semver.org/): a breaking
 change bumps the major version (the minor version while it is `0.x`), a new
-capability the minor version, and a fix the patch version. The version comes from
-the tag, not from `package.json`. A tag that is not on `main`, or not of the form
-`vX.Y.Z`, fails the release.
+capability the minor version, and a fix the patch version. A version lower than
+the one on npm fails the release. Do not push `v*` tags by hand; the release job
+creates them. The `verify` check fails when `package-lock.json` has a different
+version from `package.json`.
 
 To retry a failed release, or to check one without publishing, run the workflow
-by hand from the Actions tab and choose the tag under "Use workflow from". With
-`dry_run` checked (the default), it builds the package and the system packages
-and runs `npm publish --dry-run` (unless the version is already on npm), and
-publishes nothing. A version already on npm
-is not published again, and an existing GitHub release is reused, so a retry
-only does what is missing.
+by hand on `main` from the Actions tab. With `dry_run` checked (the default), it
+builds the package and the system packages and runs `npm publish --dry-run`
+(unless the version is already on npm), and publishes nothing. A version already
+on npm is not published again, so a retry only does what is missing. If only
+the Homebrew or apt/yum notification failed, use "Re-run failed jobs" on the
+original run instead: a new run sees the release and stops.
 
 Each release also attaches system packages to the GitHub release, built by
 `scripts/release-package.py`: a `.deb` and an `.rpm` for each of amd64 and arm64, a

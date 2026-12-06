@@ -117,5 +117,5 @@ or a binding that records no version, is written as the bare id.
 
 ## Releases
 
-Pushing a `vX.Y.Z` tag on `main` publishes that version to npm and creates the GitHub release;
-see [CONTRIBUTING.md](CONTRIBUTING.md#releases).
+Merging a pull request that bumps the version in `package.json` publishes that version to npm
+and creates the GitHub release; see [CONTRIBUTING.md](CONTRIBUTING.md#releases).
