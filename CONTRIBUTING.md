@@ -1,36 +1,5 @@
 # Contributing
 
-## Pull request titles
-
-Pull requests are squash-merged, so the PR title becomes the commit message on
-`main` and a line in the release notes. Titles follow
-[Conventional Commits](https://www.conventionalcommits.org/):
-
-```
-type(scope): summary
-```
-
-The scope is optional, the summary is lowercase and in the imperative mood, and
-a CI check rejects anything that does not match.
-
-| Type | Use it for |
-| --- | --- |
-| `feat` | A new capability |
-| `fix` | A bug fix |
-| `perf` | A performance improvement |
-| `revert` | Reverting an earlier change |
-| `docs` | Documentation only |
-| `refactor` | A change that alters no behavior |
-| `test` | Tests only |
-| `build` | Build or dependency changes |
-| `ci` | Workflow changes |
-| `style` | Formatting only |
-| `chore` | Anything else |
-
-Add `!` after the type or scope for a breaking change, as in
-`feat(extract)!: reject computed property names`, and describe what breaks in the
-PR body. The title does not publish anything; see [Releases](#releases).
-
 ## Releases
 
 A release is a tag. Push a `vX.Y.Z` tag on a commit on `main`, and the `release`
@@ -100,8 +69,7 @@ installed package carries are copied: `package.json`, the file manifest, and the
 ## Maintainer setup
 
 - The release job runs only in `runtimeconditions/ts-rc-profiler`, so a fork or a personal copy never tries to publish.
-- Merge with "Squash and merge", using the PR title as the commit message, and
-  require the `PR title` and `verify` checks on `main`.
+- Require the `verify` check on `main`.
 - npm publishing uses trusted publishing, so no npm token is stored. On
   npmjs.com, the package's settings under "Trusted publishing" name GitHub Actions,
   organization `runtimeconditions`, repository `ts-rc-profiler`, and workflow
