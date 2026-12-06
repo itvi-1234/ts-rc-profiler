@@ -39,8 +39,11 @@ GitHub release with generated notes, and attaches the system packages:
 
 ```
 git tag v0.2.4 <commit on main>
-git push upstream v0.2.4
+git push origin v0.2.4
 ```
+
+Here `origin` is `runtimeconditions/ts-rc-profiler`. Push one tag at a time:
+GitHub starts no workflow when more than three tags are pushed at once.
 
 Choose the version by [semantic versioning](https://semver.org/): a breaking
 change bumps the major version (the minor version while it is `0.x`), a new
@@ -51,7 +54,8 @@ the tag, not from `package.json`. A tag that is not on `main`, or not of the for
 To retry a failed release, or to check one without publishing, run the workflow
 by hand from the Actions tab and choose the tag under "Use workflow from". With
 `dry_run` checked (the default), it builds the package and the system packages
-and runs `npm publish --dry-run`, and publishes nothing. A version already on npm
+and runs `npm publish --dry-run` (unless the version is already on npm), and
+publishes nothing. A version already on npm
 is not published again, and an existing GitHub release is reused, so a retry
 only does what is missing.
 
@@ -102,4 +106,5 @@ installed package carries are copied: `package.json`, the file manifest, and the
   npmjs.com, the package's settings under "Trusted publishing" name GitHub Actions,
   organization `runtimeconditions`, repository `ts-rc-profiler`, and workflow
   `release.yml`. Renaming the workflow file breaks this. Once a release has gone
-  through, set "Require two-factor authentication and disallow tokens" there.
+  through, set "Require two-factor authentication and disallow tokens" there,
+  and delete the old `NPM_TOKEN` repository secret.
